@@ -77,6 +77,12 @@ def callback(request: HttpRequest):
     log.info("callback result: status=%s email=%s", result.status, result.email)
     if result.status == "ok":
         return redirect(_success_redirect(cfg))
+    if result.status == "rejected":
+        from urllib.parse import urlencode
+        params = {"prompt": "login"}
+        if result.email:
+            params["email"] = result.email
+        return redirect(f"/auth/login/?{urlencode(params)}")
     if result.status == "blocked":
         return redirect(f"/?error=blocked&email={result.email}")
     return redirect(f"/?error=not_found&email={result.email}")

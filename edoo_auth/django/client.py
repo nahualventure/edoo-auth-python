@@ -29,7 +29,9 @@ from edoo_auth.core.session import (
     set_last_tenant,
     set_session_slot,
 )
-from edoo_auth.core.oidc_types import CallbackResult, EdooAuthConfig, SessionSlot
+import inspect
+
+from edoo_auth.core.oidc_types import CallbackResult, EdooAuthConfig, LoginRejected, SessionSlot
 
 
 # One OAuth registry per process — providers are registered lazily per product+tenant.
@@ -90,6 +92,32 @@ def _get_oauth_client(config: EdooAuthConfig, tenant_id: str, tenant_client_id: 
 _refresh_lock = threading.Lock()
 _in_flight_refresh: dict[str, threading.Event] = {}
 _refresh_results: dict[str, SessionSlot | None] = {}
+
+
+_HOOK_ACCEPTS_SUB: dict[int, bool] = {}
+
+
+def _call_login_success_hook(hook, request, email, sub):
+    """
+    Calls `on_login_success` with `sub` as a 3rd positional arg only if the
+    hook's signature accepts it — existing consumers written against the
+    old 2-arg (request, email) contract keep working unchanged. Arity is
+    cached per-callable (by id) since it's checked on every login.
+    """
+    key = id(hook)
+    accepts_sub = _HOOK_ACCEPTS_SUB.get(key)
+    if accepts_sub is None:
+        try:
+            inspect.signature(hook).bind(request, email, sub)
+            accepts_sub = True
+        except TypeError:
+            accepts_sub = False
+        _HOOK_ACCEPTS_SUB[key] = accepts_sub
+
+    if accepts_sub:
+        hook(request, email, sub)
+    else:
+        hook(request, email)
 
 
 class EdooAuthClient:
@@ -165,15 +193,24 @@ class EdooAuthClient:
             log.info("login success user=%s", id_claims["email"])
             if self.config.on_login_success:
                 try:
-                    self.config.on_login_success(self.request, id_claims["email"])
+                    _call_login_success_hook(self.config.on_login_success, self.request, id_claims["email"], id_claims["sub"])
+                except LoginRejected:
+                    log.info("login rejected by on_login_success hook user=%s", id_claims["email"])
+                    # The token slot above was already written to the session
+                    # before the hook ran — a rejected login must not leave a
+                    # real, valid token for the (wrong) authenticated identity
+                    # sitting in session state a later get_session()/
+                    # get_active_session() call could return.
+                    clear_session_slot(self.request, self.config.product, tenant_id, id_claims["sub"])
+                    return CallbackResult(status="rejected", email=id_claims["email"], sub=id_claims["sub"])
                 except Exception:
                     log.exception("on_login_success hook raised")
 
         if profile["status"] == "ok":
-            return CallbackResult(status="ok", email=id_claims["email"])
+            return CallbackResult(status="ok", email=id_claims["email"], sub=id_claims["sub"])
         if profile["status"] == "blocked":
-            return CallbackResult(status="blocked", email=id_claims["email"])
-        return CallbackResult(status="not_found", email=id_claims["email"])
+            return CallbackResult(status="blocked", email=id_claims["email"], sub=id_claims["sub"])
+        return CallbackResult(status="not_found", email=id_claims["email"], sub=id_claims["sub"])
 
     # ── Session access ────────────────────────────────────────────────────────
 
