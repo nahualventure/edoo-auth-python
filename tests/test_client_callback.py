@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from edoo_auth.core.oidc_types import EdooAuthConfig, LoginRejected, TenantClient
+from edoo_auth.core.oidc_types import EdooAuthConfig, LoginRejected, LoginRejectedSilently, TenantClient
 from edoo_auth.core.session import get_session_slot
 from edoo_auth.django.client import EdooAuthClient, _call_login_success_hook, _HOOK_ACCEPTS_SUB
 
@@ -133,6 +133,37 @@ class TestHandleCallbackRejection:
 
         leftover = get_session_slot(request, PRODUCT, TENANT_ID, "admin-sub")
         assert leftover is None, "rejected login left a valid token slot behind"
+
+    @patch("edoo_auth.django.client._get_oauth_client")
+    def test_silently_rejected_hook_returns_silent_rejected_status(self, mock_get_client):
+        mock_get_client.return_value = _mock_oauth_client(sub="other-sub", email="other@edu.gt")
+
+        def hook(request, email, sub):
+            raise LoginRejectedSilently("/toolbar/")
+
+        config = make_config(on_login_success=hook)
+        request = make_request()
+
+        result = EdooAuthClient(config, request).handle_callback()
+
+        assert result.status == "silent_rejected"
+        assert result.sub == "other-sub"
+        assert result.redirect_to == "/toolbar/"
+
+    @patch("edoo_auth.django.client._get_oauth_client")
+    def test_silently_rejected_login_does_not_leave_token_slot_behind(self, mock_get_client):
+        mock_get_client.return_value = _mock_oauth_client(sub="other-sub", email="other@edu.gt")
+
+        def hook(request, email, sub):
+            raise LoginRejectedSilently()
+
+        config = make_config(on_login_success=hook)
+        request = make_request()
+
+        EdooAuthClient(config, request).handle_callback()
+
+        leftover = get_session_slot(request, PRODUCT, TENANT_ID, "other-sub")
+        assert leftover is None, "silently rejected login left a valid token slot behind"
 
     @patch("edoo_auth.django.client._get_oauth_client")
     def test_ok_login_does_leave_token_slot(self, mock_get_client):

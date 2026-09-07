@@ -57,11 +57,15 @@ log = logging.getLogger("edoo_auth")
 
 @require_GET
 def callback(request: HttpRequest):
+    cfg = _cfg()
     error = request.GET.get("error")
     if error:
+        if cfg.on_callback_error:
+            redirect_to = cfg.on_callback_error(request, error)
+            if redirect_to:
+                return redirect(redirect_to)
         return redirect("/?error=" + error)
 
-    cfg = _cfg()
     try:
         result = EdooAuthClient(cfg, request).handle_callback()
     except OAuthError as e:
@@ -77,6 +81,8 @@ def callback(request: HttpRequest):
     log.info("callback result: status=%s email=%s", result.status, result.email)
     if result.status == "ok":
         return redirect(_success_redirect(cfg))
+    if result.status == "silent_rejected":
+        return redirect(result.redirect_to or _success_redirect(cfg))
     if result.status == "rejected":
         from urllib.parse import urlencode
         params = {"prompt": "login"}

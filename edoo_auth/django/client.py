@@ -31,7 +31,13 @@ from edoo_auth.core.session import (
 )
 import inspect
 
-from edoo_auth.core.oidc_types import CallbackResult, EdooAuthConfig, LoginRejected, SessionSlot
+from edoo_auth.core.oidc_types import (
+    CallbackResult,
+    EdooAuthConfig,
+    LoginRejected,
+    LoginRejectedSilently,
+    SessionSlot,
+)
 
 
 # One OAuth registry per process — providers are registered lazily per product+tenant.
@@ -203,6 +209,15 @@ class EdooAuthClient:
                     # get_active_session() call could return.
                     clear_session_slot(self.request, self.config.product, tenant_id, id_claims["sub"])
                     return CallbackResult(status="rejected", email=id_claims["email"], sub=id_claims["sub"])
+                except LoginRejectedSilently as e:
+                    log.info("login silently rejected by on_login_success hook user=%s", id_claims["email"])
+                    clear_session_slot(self.request, self.config.product, tenant_id, id_claims["sub"])
+                    return CallbackResult(
+                        status="silent_rejected",
+                        email=id_claims["email"],
+                        sub=id_claims["sub"],
+                        redirect_to=e.redirect_to,
+                    )
                 except Exception:
                     log.exception("on_login_success hook raised")
 
