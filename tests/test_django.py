@@ -11,6 +11,7 @@ from rest_framework.request import Request
 
 from edoo_auth.django.authentication import FusionAuthJWTAuthentication, InternalApiKeyAuthentication
 from edoo_auth.django.permissions import IsEdooAuthenticated, IsInternalService
+from edoo_auth.core.jwks import InsecureJwksUri
 from edoo_auth.core.types import TokenClaims
 from conftest import AUDIENCE, ISSUER, JWKS_URI
 
@@ -310,3 +311,27 @@ def test_custom_issuer_and_algorithms_forwarded(mock_jwks, sign_token):
     _, kwargs = mock_verify.call_args
     assert kwargs["issuer"] == "https://custom-issuer.example.com"
     assert kwargs["algorithms"] == ["RS512"]
+
+
+# ---------------------------------------------------------------------------
+# ALLOW_INSECURE_JWKS reaches the real JWKS secure-fetch guard
+# ---------------------------------------------------------------------------
+
+class TestAllowInsecureJwks:
+
+    FA_BASE_URL = "http://fusionauth:9011"
+
+    def _authenticate(self, sign_token, **overrides):
+        cfg = {**DJANGO_SETTINGS, "FA_BASE_URL": self.FA_BASE_URL, **overrides}
+        raw = factory.get("/")
+        raw.META["HTTP_AUTHORIZATION"] = f"Bearer {sign_token(issuer=self.FA_BASE_URL)}"
+        with patch("edoo_auth.django.authentication._cfg", return_value=cfg):
+            return FusionAuthJWTAuthentication().authenticate(Request(raw))
+
+    def test_optin_allows_plaintext_non_loopback_host(self, mock_jwks, sign_token):
+        _, claims = self._authenticate(sign_token, ALLOW_INSECURE_JWKS=True)
+        assert claims.sub == "user-uuid-1"
+
+    def test_rejected_by_default(self, mock_jwks, sign_token):
+        with pytest.raises(InsecureJwksUri):
+            self._authenticate(sign_token)

@@ -55,6 +55,7 @@ class FusionAuthJWTAuthentication(BaseAuthentication):
                 audience=audience,
                 issuer=cfg.get("ISSUER", fa_base_url),
                 algorithms=cfg.get("ALGORITHMS", ["RS256"]),
+                allow_insecure_jwks=cfg.get("ALLOW_INSECURE_JWKS", False),
             )
         except jwt.ExpiredSignatureError:
             raise AuthenticationFailed("Token expired")

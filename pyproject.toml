@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "edoo-auth"
-version = "0.2.0"
+version = "0.2.1"
 description = "Edoo authentication library for Python/Django"
 requires-python = ">=3.7"
 dependencies = [
