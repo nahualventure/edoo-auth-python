@@ -15,8 +15,10 @@ import jwt
 
 
 AUDIENCE = "test-app-client-id"
-ISSUER = "http://fusionauth:9011"
-JWKS_URI = "http://fusionauth:9011/.well-known/jwks.json"
+# Loopback over http: the JWKS secure-fetch guard allows localhost (local dev),
+# so the suite exercises the real logic without opting out of the check.
+ISSUER = "http://localhost:9011"
+JWKS_URI = "http://localhost:9011/.well-known/jwks.json"
 
 SCHOOL_A = "00000000-0000-0000-0000-000000000020"
 SCHOOL_B = "00000000-0000-0000-0000-000000000021"

@@ -31,7 +31,8 @@ VALID_CLAIMS = TokenClaims(
 )
 
 DJANGO_SETTINGS = {
-    "FA_BASE_URL": "http://fusionauth:9011",
+    # Loopback over http: allowed by the JWKS secure-fetch guard (local dev).
+    "FA_BASE_URL": "http://localhost:9011",
     "GET_AUDIENCE": lambda tid: AUDIENCE,
     "RESOLVE_USER": lambda claims: claims,
 }

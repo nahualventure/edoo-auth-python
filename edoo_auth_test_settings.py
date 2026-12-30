@@ -20,7 +20,8 @@ REST_FRAMEWORK = {
     ],
 }
 EDOO_AUTH = {
-    "FA_BASE_URL": "http://fusionauth:9011",
+    # Loopback over http: allowed by the JWKS secure-fetch guard (local dev).
+    "FA_BASE_URL": "http://localhost:9011",
     "AUDIENCE": "test-app-client-id",
     "RESOLVE_USER": lambda claims: claims,
 }
